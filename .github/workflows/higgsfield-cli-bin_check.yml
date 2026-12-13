@@ -1,0 +1,56 @@
+name: higgsfield-cli-bin check
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Install deps
+        run: pacman -Sy --noconfirm --needed git curl jq
+
+      - uses: actions/checkout@v4
+
+      - name: Get latest upstream version
+        id: upstream
+        run: |
+          latest=$(curl -fsSL https://api.github.com/repos/higgsfield-ai/cli/releases/latest | jq -r '.tag_name' | sed 's/^v//')
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+
+      - name: Get current pkgver
+        id: current
+        run: |
+          current=$(grep -m1 '^pkgver=' packages/higgsfield-cli-bin/PKGBUILD | cut -d= -f2)
+          echo "version=$current" >> "$GITHUB_OUTPUT"
+
+      - name: Bump PKGBUILD
+        if: steps.upstream.outputs.version != steps.current.outputs.version
+        run: |
+          sed -i "s/^pkgver=.*/pkgver=${{ steps.upstream.outputs.version }}/" packages/higgsfield-cli-bin/PKGBUILD
+          sed -i "s/^pkgrel=.*/pkgrel=1/" packages/higgsfield-cli-bin/PKGBUILD
+
+      - name: Build, update checksums and .SRCINFO
+        if: steps.upstream.outputs.version != steps.current.outputs.version
+        run: |
+          useradd -m builder
+          chown -R builder:builder .
+          su builder -c 'cd packages/higgsfield-cli-bin && updpkgsums && makepkg --printsrcinfo > .SRCINFO'
+
+      - name: Open PR
+        if: steps.upstream.outputs.version != steps.current.outputs.version
+        uses: peter-evans/create-pull-request@v6
+        with:
+          commit-message: "higgsfield-cli-bin: bump to ${{ steps.upstream.outputs.version }}"
+          branch: bump-higgsfield-cli-bin-${{ steps.upstream.outputs.version }}
+          title: "higgsfield-cli-bin: ${{ steps.current.outputs.version }} -> ${{ steps.upstream.outputs.version }}"
+          body: "Automated version bump, upstream release: https://github.com/higgsfield-ai/cli/releases/tag/v${{ steps.upstream.outputs.version }}"
+          add-paths: packages/higgsfield-cli-bin

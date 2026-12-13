@@ -1,0 +1,24 @@
+name: higgsfield-cli-bin update
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/higgsfield-cli-bin/PKGBUILD'
+      - 'packages/higgsfield-cli-bin/.SRCINFO'
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Publish to AUR
+        uses: KSXGitHub/github-actions-deploy-aur@v4
+        with:
+          pkgname: higgsfield-cli-bin
+          pkgbuild: packages/higgsfield-cli-bin/PKGBUILD
+          commit_username: ${{ secrets.AUR_USERNAME }}
+          commit_email: ${{ secrets.AUR_EMAIL }}
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: "Update to ${{ github.sha }}"
